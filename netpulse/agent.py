@@ -12,6 +12,7 @@ Text-to-SQL: Gemini writes SQL from the schema, guardrails allow only one read-o
 and it runs on a read-only database connection.
 """
 import json
+import re
 import sqlite3
 import time
 import uuid
@@ -239,14 +240,55 @@ def investigate(incident_id: str):
     else:
         msg = (f"We are aware of a network outage in {inc['area']} caused by {inc['likely_cause'].lower()}. "
                f"Our engineers are working on it; expected restoration in {eta}. We are sorry for the inconvenience.")
-    d = draft_customer_message(incident_id, msg)
-    step("Draft customer message", {"message": msg, **d})
+    from netpulse import insights
+    early = insights.early_warning(incident_id)
+    if early.get("minutes_earlier"):
+        step("Early warning check", {"network_signal_at": early["network_signal_at"], "support_flooded_at": early["support_flooded_at"],
+                                     "minutes_earlier": early["minutes_earlier"]})
+    silent = insights.silent_customers(incident_id)
+    step("Find affected customers", {"customers_in_area": silent["customers_in_area"], "complained": silent["complained"],
+                                     "silent_pct": silent["silent_pct"]})
+    ok_msg, why = check_message(msg)
+    translations = translate_message(msg) if ok_msg else {}
+    d = (_add_action(incident_id, "customer_message", {"message": msg, "translations": translations,
+                                                       "recipients": silent["customers_in_area"]})
+         if ok_msg else None)
+    step("Draft customer message (English, Telugu, Hindi)",
+         {"message": msg, "translations": translations, "action_id": d, "status": "awaiting_approval" if d else f"blocked: {why}"})
+    comp = insights.compensation(incident_id)
+    if comp.get("applies"):
+        step("Estimate TRAI compensation", {k: comp[k] for k in ("days_2024_rule", "days_2027_rule", "postpaid_rebate_rs_2024",
+                                                                  "postpaid_rebate_rs_2027", "prepaid_validity_days_2027")})
+    sno = insights.sno_report(incident_id)
+    if sno:
+        step("Draft TRAI outage report", {"action_id": _add_action(incident_id, "trai_sno_report", sno), "status": "awaiting_approval"})
     t = propose_ticket(incident_id, TEAM.get(inc["alarm_type"], "Network operations"), inc["priority"],
                        f"{inc['likely_cause']} in {inc['area']} ({inc['towers']}). {inc['complaints']} complaints. "
                        f"Runbook: {rb[0]['section']}.")
     step("Propose engineer ticket", t)
     return {"run_id": run_id, "incident": inc, "steps": steps, "runbook": rb[0], "trai_rule": rule,
             "prompt_injection_samples": attacks}
+
+
+def translate_message(msg: str):
+    """Telugu and Hindi versions of an approved English message. Guard: no new numbers or promises may appear."""
+    from google.genai import types
+    prompt = ("Translate this telecom customer message into simple Telugu and simple Hindi, keeping the same meaning, "
+              "times and dates. Do not add anything. Return JSON {\"telugu\": \"...\", \"hindi\": \"...\"}.\n\n" + msg)
+    try:
+        r = llm.generate(prompt, types.GenerateContentConfig(temperature=0, response_mime_type="application/json"))
+        out = json.loads(r.text)
+    except Exception as e:
+        return {"error": f"translation unavailable: {e}"[:120]}
+    src_nums = set(re.findall(r"\d+", msg))
+    clean = {}
+    for lang in ("telugu", "hindi"):
+        t = out.get(lang, "")
+        if not set(re.findall(r"\d+", t)) <= src_nums or "₹" in t:
+            clean[lang] = None  # blocked: the translation changed numbers or added money
+        else:
+            clean[lang] = t
+    return clean
 
 
 def decide(action_id: int, approve: bool, who: str = "supervisor"):

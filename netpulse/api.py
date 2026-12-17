@@ -28,7 +28,18 @@ class Decision(BaseModel):
 @app.get("/api/summary")
 def summary():
     r = agent._rows
+    from netpulse import insights
+    leads = [insights.early_warning(i["incident_id"]).get("minutes_earlier") for i in r("SELECT incident_id FROM incidents")]
+    leads = [x for x in leads if x]
+    comp = [insights.compensation(i["incident_id"]) for i in r("SELECT incident_id FROM incidents WHERE trai_compensation = 1")]
+    sil = [insights.silent_customers(i["incident_id"]) for i in r("SELECT incident_id FROM incidents")]
+    tot = sum(x["customers_in_area"] for x in sil)
     return {
+        "silent_customers": sum(x["silent"] for x in sil),
+        "silent_pct": round(100 * sum(x["silent"] for x in sil) / tot, 1) if tot else None,
+        "avg_minutes_earlier": round(sum(leads) / len(leads)) if leads else None,
+        "compensation_2024": sum(c.get("postpaid_rebate_rs_2024", 0) for c in comp),
+        "compensation_2027": sum(c.get("postpaid_rebate_rs_2027", 0) for c in comp),
         "complaints": r("SELECT COUNT(*) AS n FROM complaints")[0]["n"],
         "towers": r("SELECT COUNT(*) AS n FROM towers")[0]["n"],
         "by_category": r("SELECT category, COUNT(*) AS n FROM complaint_insights GROUP BY category ORDER BY n DESC"),
@@ -53,6 +64,16 @@ def incident(incident_id: str):
     if "error" in r:
         raise HTTPException(404, r["error"])
     return r
+
+
+@app.get("/api/incidents/{incident_id}/insights")
+def incident_insights(incident_id: str):
+    from netpulse import insights
+    if not agent._rows("SELECT 1 FROM incidents WHERE incident_id = ?", (incident_id,)):
+        raise HTTPException(404, "no such incident")
+    return {"timeline": insights.timeline(incident_id), "early_warning": insights.early_warning(incident_id),
+            "silent": insights.silent_customers(incident_id), "compensation": insights.compensation(incident_id),
+            "sno_report": insights.sno_report(incident_id)}
 
 
 @app.post("/api/incidents/{incident_id}/investigate")

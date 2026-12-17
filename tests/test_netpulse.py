@@ -92,3 +92,32 @@ def test_actions_need_human_approval():
 def test_read_only_connection_cannot_write():
     with pytest.raises(sqlite3.OperationalError):
         agent._rows("DELETE FROM complaints", readonly=True)
+
+
+# ---------------------------------------------------------------- unique insights
+from netpulse import insights  # noqa: E402
+
+
+def test_compensation_2027_rule_counts_more_days_for_long_outage():
+    c = insights.compensation("NP-005")  # LB Nagar, 26.5 h fiber cut
+    assert c["applies"] and c["outage_hours"] > 24
+    assert c["days_2027_rule"] >= c["days_2024_rule"]
+    assert c["postpaid_rebate_rs_2027"] >= c["postpaid_rebate_rs_2024"] > 0
+    assert sum(d["hours"] for d in c["per_day"]) == pytest.approx(c["outage_hours"], abs=0.1)
+
+
+def test_no_compensation_for_short_outage_or_congestion():
+    assert insights.compensation("NP-004")["applies"] is False   # 2.2 h power failure
+    assert insights.compensation("NP-001")["applies"] is False   # congestion: service stayed up
+
+
+def test_early_warning_network_before_support_flood():
+    e = insights.early_warning("NP-005")
+    assert e["minutes_earlier"] and e["minutes_earlier"] > 0
+
+
+def test_silent_customers_and_regulatory_report():
+    s = insights.silent_customers("NP-005")
+    assert s["silent"] > s["complained"]
+    assert insights.sno_report("NP-005")["duration_hours"] > 4
+    assert insights.sno_report("NP-004") is None   # under 4 hours: no significant outage record

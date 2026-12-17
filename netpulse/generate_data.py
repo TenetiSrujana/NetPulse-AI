@@ -197,9 +197,9 @@ def build():
     # ---- customers
     areas = list(config.AREAS)
     cust = []
-    for i in range(1, 4001):
+    for i in range(1, 60001):
         prepaid = rnd.random() < 0.75
-        cust.append((f"C{i:05d}", rnd.choice(areas), "prepaid" if prepaid else "postpaid",
+        cust.append((f"C{i:06d}", rnd.choice(areas), "prepaid" if prepaid else "postpaid",
                      rnd.choice([199, 299, 349, 449, 599]) if prepaid else rnd.choice([399, 499, 699, 999]),
                      f"9{rnd.randint(100000000, 999999999)}"))
     con.executemany("INSERT INTO customers VALUES (?,?,?,?,?)", cust)

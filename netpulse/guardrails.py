@@ -14,7 +14,7 @@ import re
 PHONE = re.compile(r"(?<!\d)(?:\+?91[\s-]?)?[6-9]\d{9}(?!\d)")
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 AADHAAR = re.compile(r"(?<!\d)\d{4}\s?\d{4}\s?\d{4}(?!\d)")
-CUST_ID = re.compile(r"\bC\d{5}\b")
+CUST_ID = re.compile(r"\bC\d{5,6}\b")
 
 
 def mask_pii(text: str) -> str:
