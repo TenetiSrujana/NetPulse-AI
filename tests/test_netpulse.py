@@ -92,8 +92,15 @@ def test_api_summary_and_incidents():
 def test_actions_need_human_approval():
     r = agent.propose_ticket("NP-005", "Field fiber team", "P1", "test ticket")
     assert r["status"] == "awaiting_approval"
-    decided = client.post(f"/api/actions/{r['action_id']}", json={"approve": False, "by": "pytest"}).json()
-    assert decided["status"] == "rejected" and decided["decided_by"] == "pytest"
+    try:
+        decided = client.post(f"/api/actions/{r['action_id']}", json={"approve": False, "by": "pytest"}).json()
+        assert decided["status"] == "rejected" and decided["decided_by"] == "pytest"
+    finally:  # leave the real database as it was
+        con = sqlite3.connect(config.DB_PATH)
+        con.execute("DELETE FROM actions WHERE action_id = ?", (r["action_id"],))
+        con.execute("DELETE FROM audit_log WHERE run_id = 'human' AND detail LIKE '%pytest%'")
+        con.commit()
+        con.close()
 
 
 def test_read_only_connection_cannot_write():
@@ -128,3 +135,20 @@ def test_silent_customers_and_regulatory_report():
     assert s["silent"] > s["complained"]
     assert insights.sno_report("NP-005")["duration_hours"] > 4
     assert insights.sno_report("NP-004") is None   # under 4 hours: no significant outage record
+
+
+def test_investigating_twice_does_not_duplicate_approvals(monkeypatch):
+    monkeypatch.setattr(agent, "translate_message", lambda msg: {})   # no LLM call in tests
+    con = sqlite3.connect(config.DB_PATH)
+    before = {r[0] for r in con.execute("SELECT action_id FROM actions")}
+    con.close()
+    try:
+        agent.investigate("NP-004")
+        agent.investigate("NP-004")
+        pending = agent._rows("SELECT COUNT(*) AS n FROM actions WHERE incident_id='NP-004' AND status='awaiting_approval'")[0]["n"]
+        assert pending == 2   # one customer message + one ticket, not four
+    finally:
+        con = sqlite3.connect(config.DB_PATH)
+        con.execute(f"DELETE FROM actions WHERE action_id NOT IN ({','.join(map(str, before)) or '0'})")
+        con.commit()
+        con.close()

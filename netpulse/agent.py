@@ -244,9 +244,14 @@ def investigate(incident_id: str):
     if "error" in ev:
         return ev
     inc = ev["incident"]
+    # A new investigation replaces proposals from an earlier run that nobody has decided yet (no duplicates)
+    with _db() as con:
+        old = con.execute("UPDATE actions SET status = 'superseded', decided_by = 'newer investigation', decided_at = ? "
+                          "WHERE incident_id = ? AND status = 'awaiting_approval'",
+                          (datetime.now().strftime("%Y-%m-%d %H:%M"), incident_id)).rowcount
     attacks = [s["id"] for s in ev["sample_complaints"] if s["prompt_injection_detected"]]
     n_attacks = _rows("SELECT COUNT(*) AS n FROM complaint_insights WHERE incident_id = ? AND injection_flag = 1", (incident_id,))[0]["n"]
-    step("Gather evidence", {"complaints": inc["complaints"], "alarm": inc["alarm_type"], "towers": inc["towers"],
+    step("Gather evidence", {"replaced_earlier_proposals": old, "complaints": inc["complaints"], "alarm": inc["alarm_type"], "towers": inc["towers"],
                              "outage_hours": inc["outage_hours"], "complaints_with_prompt_injection": n_attacks,
                              "note": "Injected instructions in complaints were ignored and flagged." if n_attacks else ""})
     rb = search_runbooks(f"{inc['likely_cause']} steps")
