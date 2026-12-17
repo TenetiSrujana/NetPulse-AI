@@ -1,0 +1,6 @@
+.venv
+.env
+data/chroma
+data/*.db
+__pycache__
+.pytest_cache
