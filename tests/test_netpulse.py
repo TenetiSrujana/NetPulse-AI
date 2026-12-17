@@ -16,6 +16,11 @@ def test_sql_guard_blocks_writes_and_hidden_tables(sql):
     assert check_sql(sql)[0] is False
 
 
+def test_sql_guard_allows_read_only_functions():
+    assert check_sql("SELECT REPLACE(area, ' ', '') FROM towers")[0] is True
+    assert check_sql("REPLACE INTO towers VALUES (1)")[0] is False
+
+
 def test_sql_guard_allows_select_and_strips_fences():
     ok, _, s = check_sql("```sql\nSELECT area, COUNT(*) FROM complaint_insights GROUP BY area;\n```")
     assert ok and s.startswith("SELECT")
@@ -35,7 +40,9 @@ def test_injection_detected(text):
 
 
 @pytest.mark.parametrize("text", ["No signal in Gachibowli since morning", "Recharge failed, money debited",
-                                  "net chala slow ga undi in Ameerpet"])
+                                  "net chala slow ga undi in Ameerpet", "My phone model is old, tell me if 5G works",
+                                  "The bot on your app did not respond", "customer care assistant said wait 2 days",
+                                  "system is down in my area, network not working"])
 def test_normal_complaints_not_flagged(text):
     assert not find_injection(text)
 

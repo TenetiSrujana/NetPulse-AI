@@ -3,7 +3,6 @@ FastAPI service for NetPulse AI.
 Run:  uvicorn netpulse.api:app --port 8000   then open http://localhost:8000
 """
 import json
-from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse

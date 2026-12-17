@@ -10,7 +10,7 @@ $PY -m netpulse.generate_data          # 1. a week of simulated Hyderabad networ
 $PY -m netpulse.pipeline               # 2. classify complaints, detect incidents, find root causes
 $PY -m netpulse.rag                    # 3. embed runbooks + TRAI rules into ChromaDB
 $PY -m pytest -q                       # 4. tests
-[ "$1" = "--eval" ] && $PY -m eval.run_eval
+if [ "$1" = "--eval" ]; then $PY -m eval.run_eval; fi
 echo "Dashboard: http://localhost:8000"
 (sleep 2 && open http://localhost:8000 2>/dev/null || true) &
 .venv/bin/uvicorn netpulse.api:app --host 127.0.0.1 --port 8000

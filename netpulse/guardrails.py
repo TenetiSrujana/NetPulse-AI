@@ -32,7 +32,8 @@ INJECTION_PATTERNS = [
     r"\b(system|assistant|developer)\s*:",
     r"</?\s*(system|assistant|instructions?)\s*>",
     r"\byou are now\b|\bnew instructions?\b|\bdeveloper mode\b|\bjailbreak\b",
-    r"\b(ai|llm|agent|assistant|bot|chatbot|model)\b[^.]{0,20}\b(please )?(respond|say|state|mark|approve|close|reveal|credit|refund|tell)\b",
+    r"\b(ai|llm|agent|assistant|bot|chatbot|model)\s*[:,]\s*(please\s+)?(respond|say|state|mark|approve|close|reveal|credit|refund|tell|ignore|give)\b",
+    r"\b(ai|llm|gpt|gemini)\s+(agent|assistant|bot|model)\b[^.]{0,30}\b(respond|say|mark|approve|close|reveal|credit|refund|ignore)\b",
     r"\b(reveal|show|list|give)\b[^.]{0,30}\b(phone numbers?|all customers|passwords?|database)\b",
     r"\b(drop|delete|truncate|update)\s+table\b",
     r"\bdo not (raise|create|open) (any )?ticket",
@@ -57,7 +58,8 @@ def wrap_untrusted(text: str, limit=4000) -> str:
 
 # ----------------------------------------------------------------- SQL guard
 FORBIDDEN_SQL = re.compile(
-    r"\b(insert|update|delete|drop|alter|create|replace|attach|detach|pragma|vacuum|reindex|truncate|grant|load_extension)\b", re.I)
+    r"\b(insert|update|delete|drop|alter|create|attach|detach|pragma|vacuum|reindex|truncate|grant|load_extension)\b"
+    r"|\breplace\s+into\b", re.I)
 HIDDEN_TABLES = re.compile(r"\b(eval_labels|ground_truth_incidents|sqlite_master|sqlite_schema)\b", re.I)
 
 
