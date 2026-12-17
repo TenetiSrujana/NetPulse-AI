@@ -42,3 +42,6 @@ CREATE TABLE actions (                   -- anything that changes the world wait
 CREATE TABLE audit_log (                 -- every agent step, for auditors
     id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, run_id TEXT, step INTEGER, kind TEXT, detail TEXT
 );
+CREATE TABLE answer_cache (               -- last verified agent answer per question (used only if the LLM is down)
+    question TEXT PRIMARY KEY, answer TEXT, trace TEXT, at TEXT
+);

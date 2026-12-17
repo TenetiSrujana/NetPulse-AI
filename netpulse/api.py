@@ -18,6 +18,7 @@ WEB = config.ROOT / "web"
 
 class Ask(BaseModel):
     question: str = Field(..., min_length=3, max_length=500)
+    prefer_saved: bool = False   # example buttons: show the last verified run instantly
 
 
 class Decision(BaseModel):
@@ -100,7 +101,14 @@ def complaints(incident_id: str | None = None, limit: int = 40):
 def ask(body: Ask):
     if not config.GEMINI_API_KEY:
         raise HTTPException(503, "Set GEMINI_API_KEY in .env to use the agent")
-    return agent.ask(body.question)
+    if body.prefer_saved:
+        c = agent._cached(body.question)
+        if c:
+            return {"run_id": "saved", "answer": c["answer"], "trace": json.loads(c["trace"]), "seconds": 0, "saved": True}
+    try:
+        return agent.ask(body.question)
+    except RuntimeError as e:
+        raise HTTPException(503, str(e))
 
 
 @app.get("/api/actions")

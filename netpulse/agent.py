@@ -161,7 +161,36 @@ DECLS = [
 
 
 # ======================================================================= 1. free-form agent
+def _cached(question):
+    r = _rows("SELECT answer, trace FROM answer_cache WHERE question = ?", (question.strip().lower(),))
+    return r[0] if r else None
+
+
+def _save_cache(question, answer, trace):
+    with _db() as con:
+        con.execute("CREATE TABLE IF NOT EXISTS answer_cache (question TEXT PRIMARY KEY, answer TEXT, trace TEXT, at TEXT)")
+        con.execute("INSERT OR REPLACE INTO answer_cache VALUES (?,?,?,?)",
+                    (question.strip().lower(), answer, json.dumps(trace, default=str), datetime.now().strftime("%Y-%m-%d %H:%M")))
+
+
 def ask(question: str):
+    """Run the agent. If Gemini is unavailable, return the last verified answer to the same question (clearly marked)."""
+    try:
+        r = _ask(question)
+        if r["answer"] and not r["answer"].startswith("Stopped"):
+            _save_cache(question, r["answer"], r["trace"])
+        return r
+    except Exception as e:
+        with _db() as con:
+            con.execute("CREATE TABLE IF NOT EXISTS answer_cache (question TEXT PRIMARY KEY, answer TEXT, trace TEXT, at TEXT)")
+        c = _cached(question)
+        if c:
+            return {"run_id": "cache", "answer": c["answer"] + "\n\n(Gemini is busy right now, so this is the last verified answer to the same question.)",
+                    "trace": json.loads(c["trace"]), "seconds": 0}
+        raise RuntimeError(f"The AI model is busy right now ({type(e).__name__}). Please try again in a few seconds.") from e
+
+
+def _ask(question: str):
     from google.genai import types
     run_id = uuid.uuid4().hex[:8]
     trace = []
